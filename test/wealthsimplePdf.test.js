@@ -220,6 +220,50 @@ test('parses credit rows and normalizes amounts for the existing credit parser',
   assert.equal(parsed.transactions[1].amount, 83335);
 });
 
+test('parses credit card refunds as credits through the existing CSV importer', async () => {
+  const lines = [
+    line('November 10, 2026', 96, 4660),
+    line('Vf Services Canada Inc.', 538, 4607),
+    line('$47.96 CAD', 777, 4597),
+    line('Refund Wealthsimple credit card', 538, 4587),
+  ];
+
+  const { rows, skipped } = parseWealthsimplePdfLines(lines, 'ws_credit');
+  assert.deepEqual(skipped, []);
+  assert.deepEqual(rows, [{
+    transaction_date: '2026-11-10',
+    post_date: '2026-11-10',
+    type: 'Refund',
+    details: 'Vf Services Canada Inc.',
+    amount: '-47.96',
+    currency: 'CAD',
+  }]);
+
+  const csv = stringifyCsv(['transaction_date', 'post_date', 'type', 'details', 'amount', 'currency'], rows);
+  const { transactions, errors } = await parseWealthsimpleCsv(csv, 'ws_credit-review.csv');
+  assert.deepEqual(errors, []);
+  assert.equal(transactions.length, 1);
+  assert.equal(transactions[0].amount, 4796);
+  assert.equal(transactions[0].payee_name, 'Vf Services Canada Inc.');
+});
+
+test('rejects credit card refunds with an outgoing amount', () => {
+  const lines = [
+    line('November 10, 2026', 96, 4660),
+    line('Merchant', 538, 4607),
+    line('− $47.96 CAD', 777, 4597),
+    line('Refund Wealthsimple credit card', 538, 4587),
+    line('Another merchant', 538, 4507),
+    line('− $10.00 CAD', 777, 4497),
+    line('Purchase Wealthsimple credit card', 538, 4487),
+  ];
+
+  const { rows, skipped } = parseWealthsimplePdfLines(lines, 'ws_credit');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].type, 'Purchase');
+  assert.deepEqual(skipped, [{ reason: 'credit-type-sign-mismatch', page: 1, y: 4597 }]);
+});
+
 test('accepts credit card payments when From: Chequing is split into its own line', () => {
   const lines = [
     line('Wealthsimple credit card', 144, 1800),

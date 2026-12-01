@@ -320,6 +320,11 @@ function parseCreditCandidate(candidate, date) {
     return creditRow(date, 'Purchase', title, amount.value);
   }
 
+  if (detail.includes('Refund') && detail.includes('Wealthsimple credit card')) {
+    if (amount.negative) return { reason: 'credit-type-sign-mismatch' };
+    return creditRow(date, 'Refund', title, -amount.value);
+  }
+
   if (detail.includes('Interest charge') && detail.includes('Wealthsimple credit card')) {
     if (!amount.negative) return { reason: 'credit-type-sign-mismatch' };
     return creditRow(date, 'Purchase', title, amount.value);
